@@ -1,55 +1,99 @@
-CodeVulnHunter
-=================
+# CodeVulnHunter
 
-AI-powered vulnerability detection & exploit recommendation demo.
-Quickstart (local development)
+AI-powered Python static analysis vulnerability scanner. Production-ready.
 
-1. Backend
+---
 
-$ cd CodeVulnHunter/backend
-$ python3 -m venv .venv
-$ source .venv/bin/activate
-$ pip install -r requirements.txt
-$ python seed_db.py   # creates patterns DB
-$ cp .env.example .env   # optional, then edit values
-$ uvicorn main:app --reload --host 0.0.0.0 --port 8000
+## Quickstart (Local Development)
 
-2. Frontend
+```bash
+# Backend
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # optional, edit values
+python seed_db.py      # create patterns DB
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
-$ cd ../frontend
-$ npm install
-$ cp .env.example .env   # set VITE_API_BASE_URL if frontend/backend are on different domains
-$ npm run dev
+# Frontend (another terminal)
+cd frontend
+npm install
+cp .env.example .env
+npm run dev
+```
 
-Production deployment (no localhost)
+---
 
-1) Push code to GitHub
+## Run Tests & Linting
 
-$ cd CodeVulnHunter
-$ git init
-$ git add .
-$ git commit -m "Initial CodeVulnHunter setup"
-$ git branch -M main
-$ git remote add origin https://github.com/<your-username>/CodeVulnHunter.git
-$ git push -u origin main
+```bash
+cd backend
+pip install -r requirements.txt
+ruff check .
+mypy . --ignore-missing-imports || true
+pytest -v
+```
 
-2) Deploy backend (Render/Railway/Fly.io)
+---
 
-- Runtime: Python 3
-- Build command: `pip install -r backend/requirements.txt`
-- Start command: `cd backend && python seed_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Environment variable: `ALLOWED_ORIGINS=https://<your-frontend-domain>`
+## Production Deployment
 
-3) Deploy frontend (Vercel/Netlify)
+### Docker (recommended)
 
-- Root directory: `frontend`
-- Build command: `npm install && npm run build`
-- Publish directory: `frontend/dist` (or `dist` if root is already `frontend`)
-- Environment variable: `VITE_API_BASE_URL=https://<your-backend-domain>`
+```bash
+docker build -t codevulnhunter .
+docker run -d --name cvh -p 8000:8000 \
+  -e ALLOWED_ORIGINS=https://your-frontend.com \
+  -e API_KEY=your-secret-key \
+  -e LOG_LEVEL=INFO \
+  -v "$(pwd)/data:/app" \
+  codevulnhunter
+```
 
-Overview
+### Without Docker (Render / Railway / Fly.io)
 
-- backend/: FastAPI backend with a basic Python AST-based analyzer and an SQLite patterns DB.
-- frontend/: Minimal React + Vite UI to paste code and get analysis.
+- **Runtime:** Python 3.11
+- **Build:** `cd backend && pip install -r requirements.txt`
+- **Start:** `python seed_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT --limit-concurrency 10`
+- **Env vars:** `ALLOWED_ORIGINS`, `API_KEY`, `LOG_LEVEL`
 
-This is an educational scaffold. Add more patterns, AST checks, and languages as next steps.
+### Frontend (Vercel / Netlify)
+
+- **Root:** `frontend`
+- **Build:** `npm install && npm run build`
+- **Publish:** `dist`
+- **Env:** `VITE_API_BASE_URL=https://your-backend.com`
+
+---
+
+## Environment Variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `ALLOWED_ORIGINS` | No | `http://localhost:5173` | Comma-separated CORS origins |
+| `API_KEY` | No | (none) | If set, all `/analyze` and `/metrics` requests need `X-API-Key` header |
+| `LOG_LEVEL` | No | `INFO` | Python log level |
+
+---
+
+## Architecture
+
+```
+User → React (Vite) → FastAPI (Uvicorn) → SQLite (patterns.db)
+                                              ↓
+                                      Analysis Engine
+                                    (regex + AST matchers)
+```
+
+- **backend/** — FastAPI with auth, rate limiting, structured logging, health checks, Prometheus-style metrics
+- **frontend/** — React 18 + Vite, error boundary, loading spinner, error states
+
+---
+
+## CI/CD
+
+GitHub Actions runs on every push/PR to `main`:
+- `ruff` linting
+- `mypy` type checking
+- `pytest` (unit + API tests)
+- `npm run build` (frontend)

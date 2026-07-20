@@ -1,19 +1,26 @@
 import { useState } from "react"
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "")
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "")
 const ANALYZE_URL = `${API_BASE_URL}/analyze`
+
+const LOADING = "loading"
+const IDLE = "idle"
+const ERROR = "error"
+const DONE = "done"
 
 export default function App() {
   const [code, setCode] = useState("")
+  const [status, setStatus] = useState(IDLE)
   const [res, setRes] = useState(null)
 
   const analyze = async () => {
     if (!code.trim()) {
+      setStatus(ERROR)
       setRes({ ok: false, error: "Please paste code before running analysis." })
       return
     }
 
-    setRes({ loading: true })
+    setStatus(LOADING)
 
     try {
       const response = await fetch(ANALYZE_URL, {
@@ -31,8 +38,10 @@ export default function App() {
         throw new Error(payload.detail || `Request failed with status ${response.status}`)
       }
 
+      setStatus(DONE)
       setRes(payload)
     } catch (error) {
+      setStatus(ERROR)
       setRes({ ok: false, error: error.message || "Failed to connect to backend" })
     }
   }
@@ -43,7 +52,7 @@ export default function App() {
       <div>
         <p>Paste your Python code below to analyze for security vulnerabilities:</p>
         <p style={{ marginTop: 4, color: "#666", fontSize: 13 }}>
-          Backend endpoint: {API_BASE_URL || "same origin"}
+          Backend endpoint: {API_BASE_URL}
         </p>
       </div>
       <textarea
@@ -53,11 +62,25 @@ export default function App() {
         placeholder="Enter Python code here..."
       />
       <div style={{ marginTop: 8 }}>
-        <button onClick={analyze}>Analyze Python Code</button>
+        <button onClick={analyze} disabled={status === LOADING}>
+          {status === LOADING ? "Analyzing..." : "Analyze Python Code"}
+        </button>
       </div>
-      <pre style={{ background: "#f4f4f4", padding: 12, marginTop: 12 }}>
-        {JSON.stringify(res, null, 2)}
-      </pre>
+      {status === LOADING && (
+        <p style={{ color: "#555", marginTop: 12 }}>
+          <span className="spinner" /> Running analysis...
+        </p>
+      )}
+      {status === ERROR && (
+        <pre style={{ background: "#fff0f0", padding: 12, marginTop: 12, color: "#c00" }}>
+          {res?.error || "An unknown error occurred"}
+        </pre>
+      )}
+      {status === DONE && res && (
+        <pre style={{ background: "#f4f4f4", padding: 12, marginTop: 12 }}>
+          {JSON.stringify(res, null, 2)}
+        </pre>
+      )}
     </div>
   )
 }
