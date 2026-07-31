@@ -12,7 +12,7 @@ cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # optional, edit values
-python seed_db.py      # create patterns DB
+python3 seed_db.py     # create patterns DB
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 # Frontend (another terminal)
@@ -54,7 +54,7 @@ docker run -d --name cvh -p 8000:8000 \
 
 - **Runtime:** Python 3.11
 - **Build:** `cd backend && pip install -r requirements.txt`
-- **Start:** `python seed_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT --limit-concurrency 10`
+- **Start:** `python3 seed_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT --limit-concurrency 10`
 - **Env vars:** `ALLOWED_ORIGINS`, `API_KEY`, `LOG_LEVEL`
 
 ### Frontend (Vercel / Netlify)
