@@ -42,7 +42,7 @@ async def test_analyze_with_valid_auth(client):
 
 @pytest.mark.asyncio
 async def test_analyze_rejects_large_code(client):
-    large = "x = 1\n" * 10000
+    large = "x = 1\n" * 20000
     resp = await client.post(
         "/analyze",
         json={"code": large},
