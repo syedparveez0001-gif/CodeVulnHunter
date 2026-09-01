@@ -3,8 +3,7 @@ import logging
 import os
 import re
 import sqlite3
-import signal
-from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "patterns.db")
 logger = logging.getLogger(__name__)
@@ -15,25 +14,19 @@ DEFAULT_PATTERNS = [
     (r"\.execute\(|\.executemany\(|cursor\.execute\(", "sql-injection-like", 8.0),
 ]
 
-
-class _ReTimeout(Exception):
-    pass
-
-
-def _re_timeout_handler(signum, frame):
-    raise _ReTimeout("Regex execution timed out")
+_EXECUTOR = ThreadPoolExecutor(max_workers=4)
 
 
 def _safe_re_search(pattern, code, flags=0, timeout=2):
-    signal.signal(signal.SIGALRM, _re_timeout_handler)
-    signal.alarm(timeout)
+    future = _EXECUTOR.submit(re.search, pattern, code, flags)
     try:
-        return re.search(pattern, code, flags)
-    except _ReTimeout:
+        return future.result(timeout=timeout)
+    except TimeoutError:
         logger.warning("Regex timed out for pattern: %s", pattern)
         return None
-    finally:
-        signal.alarm(0)
+    except Exception as error:
+        logger.warning("Regex error for pattern '%s': %s", pattern, error)
+        return None
 
 
 def get_db_connection():
@@ -44,7 +37,6 @@ def get_db_connection():
     return conn
 
 
-@lru_cache(maxsize=1)
 def _load_patterns_from_db():
     if not os.path.exists(DB_PATH):
         return tuple(DEFAULT_PATTERNS)
@@ -77,7 +69,12 @@ def analyze_python(code):
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec"):
-                    matches.append({"tag": "insecure-eval", "pattern": "ast:eval/exec", "severity": 9.0, "source": "ast"})
+                    matches.append({
+                        "tag": "insecure-eval",
+                        "pattern": "ast:eval/exec",
+                        "severity": 9.0,
+                        "source": "ast",
+                    })
                 if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
                     module_name = node.func.value.id
                     function_name = node.func.attr

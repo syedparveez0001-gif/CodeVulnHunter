@@ -22,12 +22,18 @@ export default function App() {
 
     setStatus(LOADING)
 
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
+
     try {
       const response = await fetch(ANALYZE_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
+        signal: controller.signal,
       })
+
+      clearTimeout(timeoutId)
 
       const contentType = response.headers.get("content-type") || ""
       const payload = contentType.includes("application/json")
@@ -41,8 +47,14 @@ export default function App() {
       setStatus(DONE)
       setRes(payload)
     } catch (error) {
-      setStatus(ERROR)
-      setRes({ ok: false, error: error.message || "Failed to connect to backend" })
+      clearTimeout(timeoutId)
+      if (error.name === "AbortError") {
+        setStatus(ERROR)
+        setRes({ ok: false, error: "Request timed out. Please try again." })
+      } else {
+        setStatus(ERROR)
+        setRes({ ok: false, error: error.message || "Failed to connect to backend" })
+      }
     }
   }
 
